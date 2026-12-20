@@ -33,7 +33,6 @@ object JarAssets {
         return loadRaw(context, name)?.asImageBitmap()
     }
 
-    // Вырезает конкретный кадр из спрайт-листа (по сетке cols x rows)
     fun cropGrid(context: Context, name: String, cols: Int, rows: Int, col: Int, row: Int): ImageBitmap? {
         val raw = loadRaw(context, name) ?: return null
         val cellW = (raw.width / cols).coerceAtLeast(1)
@@ -42,6 +41,18 @@ object JarAssets {
         val y = (row * cellH).coerceIn(0, (raw.height - cellH).coerceAtLeast(0))
         return try {
             Bitmap.createBitmap(raw, x, y, cellW, cellH).asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // Отдельный кроп для портрета (берёт верхнюю часть листа, где голова/лицо)
+    fun cropPortrait(context: Context, name: String): ImageBitmap? {
+        val raw = loadRaw(context, name) ?: return null
+        val w = (raw.width / 4).coerceAtLeast(1).coerceAtMost(raw.width)
+        val h = (raw.height / 2).coerceAtLeast(1).coerceAtMost(raw.height)
+        return try {
+            Bitmap.createBitmap(raw, 0, 0, w, h).asImageBitmap()
         } catch (_: Exception) {
             null
         }

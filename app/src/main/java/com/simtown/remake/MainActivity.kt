@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -37,7 +38,6 @@ import kotlin.math.abs
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Альбомный режим как на экранах классических J2ME / смартфонов
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -47,8 +47,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Цвета фирменного интерфейса The Sims 3 Mobile (J2ME)
-val SimsBlueDark = Color(0xFF0A1D37)
 val SimsBluePanel = Color(0xE612325B)
 val SimsBlueBorder = Color(0xFF4BA3E3)
 val SimsGreenPlumbob = Color(0xFF39D353)
@@ -59,13 +57,13 @@ fun Sims3J2meRemake() {
     var inGame by remember { mutableStateOf(false) }
 
     val splashBg = remember { JarAssets.loadBitmap(ctx, "splash_bg_01.png") }
-    val titleLogo = remember { JarAssets.loadBitmap(ctx, "title_sims3.png") ?: JarAssets.loadBitmap(ctx, "splash_sims3.png") }
+    val titleLogo = remember {
+        JarAssets.loadBitmap(ctx, "title_sims3.png") ?: JarAssets.loadBitmap(ctx, "splash_sims3.png")
+    }
 
     if (!inGame) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF0D254C)),
+            modifier = Modifier.fillMaxSize().background(Color(0xFF0D254C)),
             contentAlignment = Alignment.Center
         ) {
             splashBg?.let {
@@ -77,7 +75,6 @@ fun Sims3J2meRemake() {
                     filterQuality = FilterQuality.None
                 )
             }
-            // Фирменное меню J2ME по центру
             Column(
                 modifier = Modifier
                     .width(260.dp)
@@ -94,8 +91,7 @@ fun Sims3J2meRemake() {
                         modifier = Modifier.height(54.dp),
                         filterQuality = FilterQuality.None
                     )
-                } ?: Text("THE SIMS 3", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp)
-
+                }
                 J2meMenuButton("Продолжить игру") { inGame = true }
                 J2meMenuButton("Новая игра") { inGame = true }
                 J2meMenuButton("Настройки") { inGame = true }
@@ -107,17 +103,16 @@ fun Sims3J2meRemake() {
     val eng = remember { GameEngine() }
     val s = eng.sim
     val tile = eng.currentTile()
-    var activeModal by remember { mutableStateOf<String?>(null) } // null, "SHOP", "NEEDS"
+    var activeModal by remember { mutableStateOf<String?>(null) } // null, "SHOP", "HOME"
     var actionQueue by remember { mutableStateOf(listOf<String>()) }
+    var zoom by remember { mutableStateOf(1.55f) }
 
-    // Вырезаем ОДНОГО сима (первый кадр из сетки) и один домик из атласа
-    val simStanding = remember { JarAssets.cropGrid(ctx, "sims_m_1_1_sw.png", cols = 6, rows = 4, col = 0, row = 0) }
-    val simPortrait = remember { JarAssets.cropGrid(ctx, "sims_m_1_1_cas.png", cols = 4, rows = 2, col = 0, row = 0) }
-    val houseSprite = remember { JarAssets.cropGrid(ctx, "macromap_houses.png", cols = 4, rows = 2, col = 0, row = 0) }
-    val shopSprite = remember { JarAssets.cropGrid(ctx, "macromap_houses.png", cols = 4, rows = 2, col = 1, row = 0) }
-    val officeSprite = remember { JarAssets.cropGrid(ctx, "macromap_houses.png", cols = 4, rows = 2, col = 2, row = 0) }
+    val simPortrait = remember {
+        JarAssets.cropPortrait(ctx, "sims_m_1_1_cas.png")
+            ?: JarAssets.cropPortrait(ctx, "sims_f_1_1_cas.png")
+    }
 
-    fun triggerAction(label: String) {
+    fun pushAction(label: String) {
         actionQueue = (actionQueue + label).takeLast(3)
         eng.action()
     }
@@ -125,24 +120,24 @@ fun Sims3J2meRemake() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF2A5C2A))
+            .background(Color(0xFF1F4E29))
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1. ИГРОВОЕ ПОЛЕ НА ВЕСЬ ЭКРАН (Изометрическая карта городка)
-        val tileW = 180f
-        val tileH = 90f
+        val baseTileW = 140f * zoom
+        val baseTileH = 70f * zoom
+
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(zoom) {
                     detectTapGestures { tap ->
                         val ox = size.width / 2f
-                        val oy = size.height * 0.22f
+                        val oy = size.height * 0.20f
                         eng.mapTiles.minByOrNull { t ->
-                            val cx = ox + (t.x - t.y) * (tileW / 2f)
-                            val cy = oy + (t.x + t.y) * (tileH / 2f)
-                            abs(tap.x - cx) + abs(tap.y - cy) * 1.4f
+                            val cx = ox + (t.x - t.y) * (baseTileW / 2f)
+                            val cy = oy + (t.x + t.y) * (baseTileH / 2f)
+                            abs(tap.x - cx) + abs(tap.y - cy) * 1.35f
                         }?.let {
                             eng.moveTo(it.x, it.y)
                             actionQueue = (actionQueue + it.type.shortTag.ifEmpty { "Идти" }).takeLast(3)
@@ -151,92 +146,74 @@ fun Sims3J2meRemake() {
                 }
         ) {
             val ox = size.width / 2f
-            val oy = size.height * 0.22f
+            val oy = size.height * 0.20f
 
-            eng.mapTiles.forEach { t ->
-                val cx = ox + (t.x - t.y) * (tileW / 2f)
-                val cy = oy + (t.x + t.y) * (tileH / 2f)
+            // Сортируем тайлы по глубине (x + y), чтобы здания перекрывались корректно
+            eng.mapTiles.sortedBy { it.x + it.y }.forEach { t ->
+                val cx = ox + (t.x - t.y) * (baseTileW / 2f)
+                val cy = oy + (t.x + t.y) * (baseTileH / 2f)
 
                 val ground = Path().apply {
-                    moveTo(cx, cy - tileH / 2f)
-                    lineTo(cx + tileW / 2f, cy)
-                    lineTo(cx, cy + tileH / 2f)
-                    lineTo(cx - tileW / 2f, cy)
+                    moveTo(cx, cy - baseTileH / 2f)
+                    lineTo(cx + baseTileW / 2f, cy)
+                    lineTo(cx, cy + baseTileH / 2f)
+                    lineTo(cx - baseTileW / 2f, cy)
                     close()
                 }
-                // Текстурированная трава / асфальт с градиентом
-                val baseC = Color(t.type.baseColor)
-                drawPath(ground, baseC)
-                drawPath(ground, Color(0x33000000), style = Stroke(2f))
+                drawPath(ground, Color(t.type.baseColor))
+                drawPath(ground, Color(0x44000000), style = Stroke(2f))
 
-                // Разметка на дорогах как в Sims 3
                 if (t.type == TileType.ROAD) {
                     drawLine(
-                        color = Color(0x88FACC15),
-                        start = Offset(cx - 14f, cy - 7f),
-                        end = Offset(cx + 14f, cy + 7f),
+                        color = Color(0xAAFEF08A),
+                        start = Offset(cx - baseTileW * 0.12f, cy - baseTileH * 0.06f),
+                        end = Offset(cx + baseTileW * 0.12f, cy + baseTileH * 0.06f),
                         strokeWidth = 3f
                     )
                 }
 
-                // Отрисовка спрайтов зданий из JAR (если вырезались) или аккуратных 3D-домиков
-                val bSprite = when (t.type) {
-                    TileType.HOME -> houseSprite
-                    TileType.SHOP -> shopSprite
-                    TileType.OFFICE -> officeSprite
-                    else -> null
-                }
-
-                if (bSprite != null) {
-                    drawImage(
-                        image = bSprite,
-                        dstOffset = IntOffset((cx - 56f).toInt(), (cy - 78f).toInt()),
-                        dstSize = IntSize(112, 96),
-                        filterQuality = FilterQuality.None
-                    )
-                } else if (t.type in listOf(TileType.HOME, TileType.SHOP, TileType.OFFICE)) {
-                    val hWall = 44f
+                // Объёмные 3D-домики без обрезанных атласов
+                if (t.type in listOf(TileType.HOME, TileType.SHOP, TileType.OFFICE)) {
+                    val hWall = 34f * zoom
                     val leftW = Path().apply {
-                        moveTo(cx - tileW * 0.34f, cy - 4f); lineTo(cx, cy + tileH * 0.3f)
-                        lineTo(cx, cy + tileH * 0.3f - hWall); lineTo(cx - tileW * 0.34f, cy - 4f - hWall); close()
+                        moveTo(cx - baseTileW * 0.30f, cy - 2f)
+                        lineTo(cx, cy + baseTileH * 0.24f)
+                        lineTo(cx, cy + baseTileH * 0.24f - hWall)
+                        lineTo(cx - baseTileW * 0.30f, cy - 2f - hWall)
+                        close()
                     }
                     val rightW = Path().apply {
-                        moveTo(cx + tileW * 0.34f, cy - 4f); lineTo(cx, cy + tileH * 0.3f)
-                        lineTo(cx, cy + tileH * 0.3f - hWall); lineTo(cx + tileW * 0.34f, cy - 4f - hWall); close()
+                        moveTo(cx + baseTileW * 0.30f, cy - 2f)
+                        lineTo(cx, cy + baseTileH * 0.24f)
+                        lineTo(cx, cy + baseTileH * 0.24f - hWall)
+                        lineTo(cx + baseTileW * 0.30f, cy - 2f - hWall)
+                        close()
                     }
                     val roof = Path().apply {
-                        moveTo(cx, cy - tileH * 0.45f - hWall); lineTo(cx + tileW * 0.38f, cy - 4f - hWall)
-                        lineTo(cx, cy + tileH * 0.3f - hWall); lineTo(cx - tileW * 0.38f, cy - 4f - hWall); close()
+                        moveTo(cx, cy - baseTileH * 0.42f - hWall)
+                        lineTo(cx + baseTileW * 0.34f, cy - 2f - hWall)
+                        lineTo(cx, cy + baseTileH * 0.24f - hWall)
+                        lineTo(cx - baseTileW * 0.34f, cy - 2f - hWall)
+                        close()
                     }
-                    drawPath(leftW, Color(0xFFCBD5E1))
+                    drawPath(leftW, Color(0xFFE2E8F0))
                     drawPath(rightW, Color(0xFF94A3B8))
                     drawPath(roof, Color(t.type.roofColor))
+                    drawPath(roof, Color(0x66000000), style = Stroke(2f))
                 }
 
-                // Отрисовка СИМА и ПЛАМБОБА
+                // Сим точно по центру тайла + пламбоб
                 if (t.x == s.gridX && t.y == s.gridY) {
-                    // Тень под ногами
-                    drawOval(Color(0x66000000), Offset(cx - 16f, cy - 6f), androidx.compose.ui.geometry.Size(32f, 14f))
+                    drawOval(Color(0x66000000), Offset(cx - 14f, cy - 5f), Size(28f, 12f))
+                    drawRect(Color(0xFF2563EB), Offset(cx - 7f, cy - 24f), Size(14f, 18f))
+                    drawCircle(Color(0xFFFDE68A), 7f, Offset(cx, cy - 31f))
 
-                    if (simStanding != null) {
-                        drawImage(
-                            image = simStanding,
-                            dstOffset = IntOffset((cx - 24f).toInt(), (cy - 68f).toInt()),
-                            dstSize = IntSize(48, 72),
-                            filterQuality = FilterQuality.None
-                        )
-                    } else {
-                        drawCircle(Color(0xFF2563EB), 10f, Offset(cx, cy - 22f))
-                        drawCircle(Color(0xFFFDE68A), 7f, Offset(cx, cy - 38f))
-                    }
-
-                    // Фирменный зелёный ромб (Пламбоб) над головой
-                    val py = cy - 86f
+                    val py = cy - 56f
                     val plumbob = Path().apply {
-                        moveTo(cx, py - 14f)
-                        lineTo(cx + 8f, py)
-                        lineTo(cx, py + 14f)
-                        lineTo(cx - 8f, py)
+                        moveTo(cx, py - 12f)
+                        lineTo(cx + 7f, py)
+                        lineTo(cx, py + 12f)
+                        lineTo(cx - 7f, py)
                         close()
                     }
                     drawPath(plumbob, SimsGreenPlumbob)
@@ -245,17 +222,15 @@ fun Sims3J2meRemake() {
             }
         }
 
-        // 2. ВЕРХНИЙ ЛЕВЫЙ УГОЛ: Очередь действий (как в оригинале!)
+        // Очередь действий
         Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(10.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             actionQueue.forEach { act ->
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .background(SimsBluePanel, RoundedCornerShape(8.dp))
                         .border(1.5.dp, SimsBlueBorder, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
@@ -265,16 +240,16 @@ fun Sims3J2meRemake() {
             }
         }
 
-        // 3. ВЕРХНИЙ ПРАВЫЙ УГОЛ: Плашка времени, дня и Симолеонов (§)
+        // Время + § + зум
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(10.dp)
                 .background(SimsBluePanel, RoundedCornerShape(10.dp))
                 .border(1.5.dp, SimsBlueBorder, RoundedCornerShape(10.dp))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = "Дн.${s.day} %02d:%02d".format(s.hour, s.minute),
@@ -288,9 +263,11 @@ fun Sims3J2meRemake() {
                 fontWeight = FontWeight.Black,
                 fontSize = 14.sp
             )
+            SmallTagBtn("-") { zoom = (zoom - 0.2f).coerceAtLeast(1.0f) }
+            SmallTagBtn("+") { zoom = (zoom + 0.2f).coerceAtMost(2.2f) }
         }
 
-        // 4. НИЖНИЙ ЛЕВЫЙ УГОЛ: Портрет сима + Сегментированные шкалы J2ME
+        // Нижний левый HUD: портрет (с выравниванием по верху) + шкалы
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -307,13 +284,15 @@ fun Sims3J2meRemake() {
                     .clip(CircleShape)
                     .background(Color(0xFF1E3A8A))
                     .border(2.dp, SimsGreenPlumbob, CircleShape),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.TopCenter
             ) {
                 if (simPortrait != null) {
                     Image(
                         bitmap = simPortrait,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
                         filterQuality = FilterQuality.None
                     )
                 } else {
@@ -329,11 +308,9 @@ fun Sims3J2meRemake() {
             }
         }
 
-        // 5. НИЖНИЙ ПРАВЫЙ УГОЛ: Кнопки управления в стиле Sims 3 Mobile
+        // Нижние кнопки
         Row(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(10.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             J2meHudButton("Лавка") {
@@ -342,28 +319,46 @@ fun Sims3J2meRemake() {
             }
             J2meHudButton("Дом") {
                 eng.moveTo(1, 1)
-                triggerAction("Дом")
+                activeModal = if (activeModal == "HOME") null else "HOME"
             }
             J2meHudButton("Работа") {
                 eng.moveTo(4, 4)
-                triggerAction("Раб")
+                pushAction("Раб")
             }
             Button(
-                onClick = { triggerAction(tile.type.shortTag.ifEmpty { "ОК" }) },
+                onClick = { pushAction(tile.type.shortTag.ifEmpty { "ОК" }) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.border(1.5.dp, Color(0xFF86EFAC), RoundedCornerShape(10.dp))
             ) {
-                Text(
-                    text = tile.type.title,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
+                Text(tile.type.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
 
-        // Всплывающее окно магазина поверх карты (как диалог в J2ME)
+        // Диалог дома (внутренние действия вместо одной кнопки)
+        if (activeModal == "HOME") {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .width(340.dp)
+                    .background(SimsBluePanel, RoundedCornerShape(12.dp))
+                    .border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp))
+                    .padding(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("ДОМ СИМА", color = Color(0xFF93C5FD), fontWeight = FontWeight.Black)
+                        Text("✕", color = Color.White, modifier = Modifier.clickable { activeModal = null })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        J2meMenuButton("Поесть") { pushAction("Еда"); activeModal = null }
+                    }
+                    J2meMenuButton("Выспаться и душ") { pushAction("Дом"); activeModal = null }
+                }
+            }
+        }
+
+        // Витрина магазина
         if (activeModal == "SHOP") {
             Box(
                 modifier = Modifier
@@ -380,12 +375,7 @@ fun Sims3J2meRemake() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("ВИТРИНА МАГАЗИНА", color = Color(0xFFFBBF24), fontWeight = FontWeight.Black, fontSize = 14.sp)
-                        Text(
-                            text = "✕",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable { activeModal = null }.padding(4.dp)
-                        )
+                        Text("✕", color = Color.White, modifier = Modifier.clickable { activeModal = null })
                     }
                     eng.shopInventory.forEach { item ->
                         Row(
@@ -426,10 +416,7 @@ fun SegmentedNeedBar(label: String, value: Int) {
                     modifier = Modifier
                         .weight(1f)
                         .height(7.dp)
-                        .background(
-                            if (i <= activeSegments) segColor else Color(0xFF1E3A5F),
-                            RoundedCornerShape(1.dp)
-                        )
+                        .background(if (i <= activeSegments) segColor else Color(0xFF1E3A5F), RoundedCornerShape(1.dp))
                 )
             }
         }
@@ -441,10 +428,7 @@ fun J2meMenuButton(text: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(listOf(Color(0xFF2563EB), Color(0xFF1D4ED8))),
-                RoundedCornerShape(8.dp)
-            )
+            .background(Brush.verticalGradient(listOf(Color(0xFF2563EB), Color(0xFF1D4ED8))), RoundedCornerShape(8.dp))
             .border(1.dp, Color(0xFF93C5FD), RoundedCornerShape(8.dp))
             .clickable { onClick() }
             .padding(vertical = 8.dp),

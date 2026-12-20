@@ -116,10 +116,10 @@ class GameEngine {
         var tot = sim.hour * 60 + sim.minute + m
         var d = sim.day
         while (tot >= 1440) { tot -= 1440; d++ }
-        val h = (sim.hunger - 4).coerceIn(0, 100)
-        val e = (sim.energy - 4).coerceIn(0, 100)
-        val f = (sim.funLevel - 3).coerceIn(0, 100)
-        val y = (sim.hygiene - 3).coerceIn(0, 100)
+        val h = (sim.hunger - 1).coerceIn(0, 100)
+        val e = (sim.energy - 1).coerceIn(0, 100)
+        val f = (sim.funLevel - 1).coerceIn(0, 100)
+        val y = (sim.hygiene - 1).coerceIn(0, 100)
         val avg = (h + e + f + y) / 4
         val mood = when {
             avg >= 75 -> "В ударе"
