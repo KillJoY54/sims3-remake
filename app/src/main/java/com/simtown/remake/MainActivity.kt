@@ -245,6 +245,7 @@ fun Sims3J2meRemake() {
     }
 
     val eng = remember { GameEngine() }
+    val world = remember { J2meWorldEngine() }
     val s = eng.sim
     val activeLm = eng.activeLandmark
 
@@ -335,6 +336,192 @@ fun Sims3J2meRemake() {
         if (id == "home") {
             inInterior = true
             activeModal = null
+        } else {
+            inInterior = false
+            activeModal = when (lm.category) {
+                DistrictCategory.SHOP -> "SHOP"
+                DistrictCategory.CAREER -> "CAREER"
+                DistrictCategory.VENUE, DistrictCategory.PARK -> "CITY"
+                DistrictCategory.HOME -> null
+            }
+        }
+    }
+
+    fun runObjectAction(obj: RoomObject, act: String) {
+        JarAssets.playSelectSound(ctx)
+        actionQueue = (actionQueue + act.take(4)).takeLast(3)
+        when (obj.id) {
+            "fridge", "stove" -> {
+                eng.eat(bonusHunger = if (selectedTrait == SimTrait.COOK) 15 else 0)
+                claimWishIfMatched(usedEat = true)
+            }
+            "bed" -> {
+                if (act == "Спать") eng.sleepUntilMorning()
+                else eng.sim = eng.sim.copy(energy = (s.energy + 25).coerceAtMost(100), statusLog = "Вздремнул на кровати")
+            }
+            "shower" -> eng.sim = eng.sim.copy(hygiene = 100, funLevel = (s.funLevel + 8).coerceAtMost(100), statusLog = "Принял душ")
+            "toilet" -> eng.sim = eng.sim.copy(hygiene = (s.hygiene + 15).coerceAtMost(100), statusLog = "Санузел")
+            "tv" -> eng.sim = eng.sim.copy(funLevel = (s.funLevel + 28).coerceAtMost(100), statusLog = "$act у ТВ")
+            "door" -> {
+                if (act == "Карта города") inInterior = false
+                else openLandmark("shop")
+            }
+        }
+        selectedObject = null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF153B61), Color(0xFF1B4D2B))))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        if (inInterior) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 46.dp, vertical = 44.dp)
+            ) {
+                val boxW = maxWidth
+                val boxH = maxHeight
+                val placing = world.placementItem
+
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(placing) {
+                            if (placing != null) {
+                                detectTapGestures { tap ->
+                                    val xf = (tap.x / size.width.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
+                                    val yf = (tap.y / size.height.coerceAtLeast(1)).coerceIn(0.22f, 0.80f)
+                                    if (world.placePendingFurniture(xf, yf)) {
+                                        JarAssets.playSelectSound(ctx)
+                                        actionQueue = (actionQueue + "Пост").takeLast(3)
+                                    }
+                                }
+                            }
+                        }
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    drawRect(Color(0xFF0E241B), Offset.Zero, Size(w, h))
+
+                    // Изометрический контур дома (3 комнаты)
+                    val cx = w * 0.50f
+                    val cy = h * 0.16f
+                    val isoW = w * 0.36f
+                    val isoH = h * 0.34f
+
+                    val floorPath = Path().apply {
+                        moveTo(cx, cy)
+                        lineTo(cx + isoW, cy + isoH)
+                        lineTo(cx, cy + isoH * 2f)
+                        lineTo(cx - isoW, cy + isoH)
+                        close()
+                    }
+                    drawPath(floorPath, Color(0xFF2B4C65))
+                    drawPath(floorPath, Color(0xFF7DD3FC), style = Stroke(3f))
+
+                    // Перегородки комнат
+                    drawLine(Color(0xFF94A3B8), Offset(cx, cy + isoH * 0.65f), Offset(cx, cy + isoH * 2f), 2.5f)
+                    drawLine(Color(0xFF94A3B8), Offset(cx - isoW * 0.55f, cy + isoH * 0.55f), Offset(cx + isoW * 0.55f, cy + isoH * 1.45f), 2.5f)
+
+                    // Спрайты размещённой мебели
+                    world.placedFurniture.forEach { f ->
+                        val fx = w * f.xFrac
+                        val fy = h * f.yFrac
+                        val bmp = roomSprites[f.itemId.substringBefore("_")]
+                            ?: when {
+                                f.itemId.startsWith("bed") -> roomSprites["bed"]
+                                f.itemId.startsWith("fridge") -> roomSprites["fridge"]
+                                f.itemId.startsWith("shower") -> roomSprites["shower"]
+                                else -> roomSprites["tv"]
+                            }
+                        if (bmp != null) {
+                            drawImage(
+                                bmp,
+                                dstOffset = IntOffset((fx - 26f).roundToInt(), (fy - 26f).roundToInt()),
+                                dstSize = IntSize(52, 52),
+                                filterQuality = FilterQuality.None
+                            )
+                        } else {
+                            drawCircle(Color(0xFF38BDF8), 16f, Offset(fx, fy))
+                        }
+                    }
+
+                    // Сим + пламбоб
+                    val simX = w * 0.50f
+                    val simY = h * 0.54f
+                    drawCircle(Color(0xFF000000).copy(alpha = 0.35f), 14f, Offset(simX, simY + 12f))
+                    drawCircle(outfitColor, 15f, Offset(simX, simY))
+                    drawCircle(Color(appearance.skinTint), 10f, Offset(simX, simY - 12f))
+                    val pb = Path().apply {
+                        moveTo(simX, simY - 34f)
+                        lineTo(simX + 8f, simY - 27f)
+                        lineTo(simX, simY - 20f)
+                        lineTo(simX - 8f, simY - 27f)
+                        close()
+                    }
+                    drawPath(pb, SimsGreenPlumbob)
+                }
+
+                if (placing != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .background(Color(0xDD1D4ED8), RoundedCornerShape(8.dp))
+                            .border(1.dp, Color(0xFFFDE047), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Тапни по комнате, чтобы поставить: ${placing.name}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Компактная док-панель объектов снизу (вместо каскада по центру)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .horizontalScroll(rememberScrollState())
+                        .background(SimsBluePanel, RoundedCornerShape(10.dp))
+                        .border(1.dp, SimsBlueBorder, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HouseInteriorAgent.objects.forEach { obj ->
+                        val active = selectedObject?.id == obj.id
+                        Box(
+                            modifier = Modifier
+                                .background(if (active) Color(0xFF2563EB) else Color(0x660B1E38), RoundedCornerShape(6.dp))
+                                .border(1.dp, if (active) SimsGreenPlumbob else SimsBlueBorder, RoundedCornerShape(6.dp))
+                                .clickable { JarAssets.playSelectSound(ctx); selectedObject = obj }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(obj.title, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                selectedObject?.let { obj ->
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .width(230.dp)
+                            .background(SimsBluePanel, RoundedCornerShape(10.dp))
+                            .border(2.dp, SimsBlueBorder, RoundedCornerShape(10.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(obj.title, color = Color(0xFF93C5FD), fontWeight = FontWeight.Black, fontSize = 12.sp)
+                            Text("✕", color = Color.White, modifier = Modifier.clickable { selectedObject = null })
+                        }
+                        obj.actions.forEach { act ->
+                            J2meMenuButton(act) { runObjectAction(obj, act) }
+                        }
+                    }
+                }
+            }
         } else {
             inInterior = false
             activeModal = when (lm.category) {
@@ -604,8 +791,9 @@ fun Sims3J2meRemake() {
         Row(modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             J2meHudButton("CAS") { screen = "CAS" }
             J2meHudButton(if (inInterior) "Город" else "Дом") { inInterior = !inInterior }
-            J2meHudButton("Лавка") { openLandmark("shop") }
-            J2meHudButton("Работа") { openLandmark("office") }
+            J2meHudButton("Каталог") { world.mode = GameMode.SHOP_CATALOG }
+            J2meHudButton("Общение") { world.activeNeighborId = world.relations.firstOrNull()?.neighborId; world.mode = GameMode.SOCIAL_SCENE }
+            J2meHudButton("Работа") { world.mode = GameMode.JOB_OFFER }
         }
 
         if (activeModal == "SHOP") {
