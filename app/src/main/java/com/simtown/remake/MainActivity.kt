@@ -691,3 +691,118 @@ fun SmallTagBtn(text: String, onClick: () -> Unit) {
         Text(text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
+
+// === J2ME_WORLD_ENGINE_HOOK ===
+@Composable
+fun J2meOverlayPanels(
+    world: J2meWorldEngine,
+    simoleons: Int,
+    onSpend: (Int) -> Unit,
+    onEarn: (Int) -> Unit,
+    onSave: () -> Unit,
+    onAcceptJob: (JobOffer) -> Unit,
+    onClose: () -> Unit
+) {
+    world.pendingSaveLabel?.let { label ->
+        AlertDialog(
+            onDismissRequest = { world.cancelGuardedAction() },
+            title = { Text("Сохранить игру?", fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = { Text("Сохранить прогресс перед действием: $label?", fontSize = 12.sp) },
+            confirmButton = {
+                TextButton(onClick = { world.confirmSaveAndRun(onSave) }) { Text("Да, сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    val act = world.pendingSaveAction
+                    world.cancelGuardedAction()
+                    act?.invoke()
+                }) { Text("Без сохранения") }
+            }
+        )
+    }
+
+    when (world.mode) {
+        GameMode.SHOP_CATALOG -> {
+            Column(
+                modifier = Modifier.fillMaxWidth(0.92f).background(SimsBluePanel, RoundedCornerShape(12.dp))
+                    .border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("КАТАЛОГ МЕБЕЛИ И ПРОДУКТОВ • $simoleons §", color = Color(0xFFFDE047), fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    Text("✕", color = Color.White, modifier = Modifier.clickable { onClose() })
+                }
+                J2meCatalog.furniture.take(4).forEach { item ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${item.name} • ${item.buyPrice}§", color = Color.White, fontSize = 11.sp)
+                        SmallTagBtn("Купить и поставить") { world.buyFurniture(item, simoleons, onSpend) }
+                    }
+                }
+                HorizontalDivider(color = SimsBlueBorder.copy(alpha = 0.4f))
+                J2meCatalog.groceries.forEach { item ->
+                    val have = world.inventoryCounts[item.id] ?: 0
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${item.name} (в сумке: $have) • ${item.buyPrice}/${item.sellPrice}§", color = Color.White, fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SmallTagBtn("+1") { world.buyGrocery(item, 1, simoleons, onSpend) }
+                            SmallTagBtn("Продать") { world.sellGrocery(item, 1, onEarn) }
+                        }
+                    }
+                }
+            }
+        }
+        GameMode.SOCIAL_SCENE -> {
+            val neighbor = world.relations.firstOrNull { it.neighborId == world.activeNeighborId } ?: world.relations.first()
+            world.activeNeighborId = neighbor.neighborId
+            Column(
+                modifier = Modifier.fillMaxWidth(0.9f).background(SimsBluePanel, RoundedCornerShape(12.dp))
+                    .border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${neighbor.name} • ${neighbor.label} (Дружба ${neighbor.friendship}, Романтика ${neighbor.romance})", color = Color(0xFFF9A8D4), fontWeight = FontWeight.Black, fontSize = 12.sp)
+                    Text("✕", color = Color.White, modifier = Modifier.clickable { onClose() })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    SocialCategory.entries.forEach { cat ->
+                        SmallTagBtn(if (world.activeSocialCategory == cat) "★ ${cat.title}" else cat.title) {
+                            world.activeSocialCategory = cat
+                        }
+                    }
+                }
+                val actions = when (world.activeSocialCategory) {
+                    SocialCategory.ROMANTIC -> listOf("Flirt", "Hold Hands", "Hot Smooch", "WooHoo")
+                    SocialCategory.FUNNY -> listOf("Tell Joke", "Tickle")
+                    SocialCategory.RUDE -> listOf("Insult", "Argue")
+                    SocialCategory.BYE -> listOf("Say Goodbye")
+                    else -> listOf("Greet Warmly", "Chat About Day", "Compliment")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    actions.forEach { act ->
+                        SmallTagBtn(act) { world.performSocial(world.activeSocialCategory, act) }
+                    }
+                }
+                Text(world.socialLog, color = Color(0xFFBAE6FD), fontSize = 11.sp)
+            }
+        }
+        GameMode.JOB_OFFER -> {
+            Column(
+                modifier = Modifier.fillMaxWidth(0.9f).background(SimsBluePanel, RoundedCornerShape(12.dp))
+                    .border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("ВАКАНСИИ ГОРОДА", color = Color(0xFF4ADE80), fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    Text("✕", color = Color.White, modifier = Modifier.clickable { onClose() })
+                }
+                J2meCatalog.jobs.forEach { job ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${job.role} (${job.venue}) • ${job.pay}§ • Босс: ${job.boss}", color = Color.White, fontSize = 11.sp)
+                        SmallTagBtn("Устроиться") { onAcceptJob(job); onClose() }
+                    }
+                }
+            }
+        }
+        else -> Unit
+    }
+}
