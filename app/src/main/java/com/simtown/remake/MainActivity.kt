@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -69,7 +70,7 @@ enum class SimTrait(val title: String, val bonusNote: String) {
 @Composable
 fun Sims3J2meRemake() {
     val ctx = LocalContext.current
-    val prefs = remember { ctx.getSharedPreferences("simtown_save_v7", Context.MODE_PRIVATE) }
+    val prefs = remember { ctx.getSharedPreferences("simtown_save_v8", Context.MODE_PRIVATE) }
 
     var screen by remember { mutableStateOf("MENU") }
     var appearance by remember {
@@ -88,9 +89,7 @@ fun Sims3J2meRemake() {
     }
     var musicOn by remember { mutableStateOf(false) }
 
-    LaunchedEffect(musicOn) {
-        JarAssets.setMenuMusicEnabled(ctx, musicOn)
-    }
+    LaunchedEffect(musicOn) { JarAssets.setMenuMusicEnabled(ctx, musicOn) }
 
     val splashBg = remember { JarAssets.loadBitmap(ctx, "splash_bg_01.png") }
     val titleLogo = remember {
@@ -181,8 +180,8 @@ fun Sims3J2meRemake() {
                                 .border(2.dp, SimsGreenPlumbob, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            portrait?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(64.dp), filterQuality = FilterQuality.None) }
-                            hair?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(64.dp), filterQuality = FilterQuality.None) }
+                            portrait?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(60.dp), filterQuality = FilterQuality.None) }
+                            hair?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(56.dp), filterQuality = FilterQuality.None) }
                         }
                         Text(appearance.name.ifBlank { "Сим" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(selectedTrait.bonusNote, color = Color(0xFF4ADE80), fontSize = 10.sp)
@@ -250,11 +249,11 @@ fun Sims3J2meRemake() {
     val eng = remember { GameEngine() }
     val s = eng.sim
     val activeLm = eng.activeLandmark
-    val tile = eng.currentTile()
 
     var activeModal by remember { mutableStateOf<String?>(null) }
     var actionQueue by remember { mutableStateOf(listOf<String>()) }
-    var zoom by remember { mutableStateOf(1.15f) }
+    var zoom by remember { mutableStateOf(1.55f) }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
     var lifetimePoints by remember { mutableStateOf(prefs.getInt("lp", 0)) }
     val jarPhrases = remember { J2meTextAuditSubagent.loadCleanPhrases(ctx) }
     var wishes by remember { mutableStateOf(WishSystem.rollWishes(selectedTrait, jarPhrases)) }
@@ -305,13 +304,16 @@ fun Sims3J2meRemake() {
         }
     }
 
-    fun goLandmark(id: String) {
+    fun openLandmarkModal(id: String) {
         JarAssets.playSelectSound(ctx)
         eng.moveToLandmark(id)
-        val lm = MacroMapAgent.landmarks.firstOrNull { it.id == id }
-        if (lm != null) {
-            actionQueue = (actionQueue + lm.shortTag).takeLast(3)
-            activeModal = if (id == "shop") "SHOP" else if (id == "home") "HOME" else null
+        val lm = MacroMapAgent.landmarks.firstOrNull { it.id == id } ?: return
+        actionQueue = (actionQueue + lm.shortTag).takeLast(3)
+        activeModal = when (lm.category) {
+            DistrictCategory.HOME -> "HOME"
+            DistrictCategory.SHOP -> "SHOP"
+            DistrictCategory.CAREER -> "CAREER"
+            DistrictCategory.VENUE, DistrictCategory.PARK -> "CITY"
         }
     }
 
@@ -338,9 +340,15 @@ fun Sims3J2meRemake() {
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(zoom) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        panOffset += dragAmount
+                    }
+                }
+                .pointerInput(zoom, panOffset) {
                     detectTapGestures { tap ->
-                        val ox = size.width / 2f
-                        val oy = size.height * 0.22f
+                        val ox = size.width / 2f + panOffset.x
+                        val oy = size.height * 0.18f + panOffset.y
                         eng.mapTiles.minByOrNull { t ->
                             val cx = ox + (t.x - t.y) * (baseTileW / 2f)
                             val cy = oy + (t.x + t.y) * (baseTileH / 2f)
@@ -349,15 +357,14 @@ fun Sims3J2meRemake() {
                             JarAssets.playSelectSound(ctx)
                             eng.moveTo(it.x, it.y)
                             val lm = MacroMapAgent.landmarkAt(it.x, it.y)
-                            actionQueue = (actionQueue + (lm?.shortTag ?: it.type.shortTag.ifEmpty { "Идти" })).takeLast(3)
-                            if (lm?.id == "shop") activeModal = "SHOP"
-                            if (lm?.id == "home") activeModal = "HOME"
+                            actionQueue = (actionQueue + (lm?.shortTag ?: "Идти")).takeLast(3)
+                            if (lm != null) openLandmarkModal(lm.id)
                         }
                     }
                 }
         ) {
-            val ox = size.width / 2f
-            val oy = size.height * 0.22f
+            val ox = size.width / 2f + panOffset.x
+            val oy = size.height * 0.18f + panOffset.y
 
             eng.mapTiles.sortedBy { it.x + it.y }.forEach { t ->
                 val cx = ox + (t.x - t.y) * (baseTileW / 2f)
@@ -379,7 +386,6 @@ fun Sims3J2meRemake() {
                 }
             }
 
-            // Локации города с кропами из macromap_houses.png
             MacroMapAgent.landmarks.forEach { lm ->
                 val cx = ox + (lm.x - lm.y) * (baseTileW / 2f)
                 val cy = oy + (lm.x + lm.y) * (baseTileH / 2f)
@@ -400,11 +406,10 @@ fun Sims3J2meRemake() {
                     drawRect(accent, Offset(cx - 12f, cy - 24f), Size(24f, 20f))
                 }
                 if (lm.id == activeLm.id) {
-                    drawCircle(accent, radius = 18f, center = Offset(cx, cy - 14f), style = Stroke(2.5f))
+                    drawCircle(accent, radius = 20f, center = Offset(cx, cy - 14f), style = Stroke(2.5f))
                 }
             }
 
-            // Машины на магистралях
             carSprite?.let { car ->
                 listOf(2 to 5, 7 to 5, 4 to 2, 4 to 7).forEach { (rx, ry) ->
                     val cx = ox + (rx - ry) * (baseTileW / 2f)
@@ -418,7 +423,6 @@ fun Sims3J2meRemake() {
                 }
             }
 
-            // Сим + пламбоб
             val scx = ox + (animX - animY) * (baseTileW / 2f)
             val scy = oy + (animX + animY) * (baseTileH / 2f)
             val walkBounce = abs(sin((animX + animY) * Math.PI)).toFloat() * 5f
@@ -431,10 +435,6 @@ fun Sims3J2meRemake() {
                     dstSize = IntSize(24, 26),
                     filterQuality = FilterQuality.None
                 )
-            } else {
-                val outfitColor = if (appearance.gender == SimGender.MALE) Color(0xFF2563EB) else Color(0xFFDB2777)
-                drawRect(outfitColor, Offset(scx - 7f, scy - 22f - walkBounce), Size(14f, 16f))
-                drawCircle(Color(appearance.skinTint), 7f, Offset(scx, scy - 29f - walkBounce))
             }
 
             val py = scy - 48f - walkBounce
@@ -444,37 +444,24 @@ fun Sims3J2meRemake() {
             drawPath(plumbob, SimsGreenPlumbob); drawPath(plumbob, Color.White, style = Stroke(1.5f))
         }
 
-        // Верхний левый HUD: очередь + локация + желание
+        // Верхний левый HUD
         Column(modifier = Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 actionQueue.forEach { act ->
-                    val (badge, accent) = when {
-                        act.contains("Еда") -> "🍽" to Color(0xFF22C55E)
-                        act.contains("ДОМ") || act.contains("СОС") -> "🏠" to Color(0xFFF97316)
-                        act.contains("ЛАВ") || act.contains("БУТ") || act.contains("КНИГ") -> "🛒" to Color(0xFFEAB308)
-                        act.contains("РАБ") || act.contains("МЕД") -> "💼" to Color(0xFF38BDF8)
-                        else -> "👣" to Color(0xFF93C5FD)
-                    }
                     Box(
-                        modifier = Modifier.size(38.dp).background(SimsBluePanel, RoundedCornerShape(8.dp)).border(1.5.dp, accent, RoundedCornerShape(8.dp)),
+                        modifier = Modifier.size(38.dp).background(SimsBluePanel, RoundedCornerShape(8.dp)).border(1.5.dp, SimsBlueBorder, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(badge, fontSize = 11.sp)
-                            Text(act.take(4), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    ) { Text(act.take(4), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
                 }
             }
             Box(modifier = Modifier.background(SimsBluePanel, RoundedCornerShape(6.dp)).border(1.dp, SimsBlueBorder, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
                 Column {
                     Text("${activeLm.title} • ${s.statusLog}", color = Color(0xFFBAE6FD), fontSize = 10.sp, maxLines = 1)
                     wishes.firstOrNull()?.let { w ->
-                        Text("Желание: ${w.title} (+${w.rewardSimoleons}§)", color = Color(0xFFFDE047), fontSize = 9.sp, maxLines = 1)
+                        Text("Цель: ${w.title} (+${w.rewardSimoleons}§)", color = Color(0xFFFDE047), fontSize = 9.sp, maxLines = 1)
                     }
                 }
             }
-            // Быстрый выбор всех локаций города 10x10
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -483,9 +470,9 @@ fun Sims3J2meRemake() {
                     val selected = lm.id == activeLm.id
                     Box(
                         modifier = Modifier
-                            .background(if (selected) Color(lm.category.accentHex).copy(alpha = 0.45f) else SimsBluePanel, RoundedCornerShape(6.dp))
+                            .background(if (selected) Color(lm.category.accentHex).copy(alpha = 0.55f) else SimsBluePanel, RoundedCornerShape(6.dp))
                             .border(1.dp, if (selected) Color.White else SimsBlueBorder, RoundedCornerShape(6.dp))
-                            .clickable { goLandmark(lm.id) }
+                            .clickable { openLandmarkModal(lm.id) }
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                     ) {
                         Text(lm.shortTag, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
@@ -494,7 +481,7 @@ fun Sims3J2meRemake() {
             }
         }
 
-        // Верхний правый HUD: время, §, LP, звук, зум
+        // Верхний правый HUD
         Row(
             modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).background(SimsBluePanel, RoundedCornerShape(10.dp)).border(1.5.dp, SimsBlueBorder, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -502,13 +489,14 @@ fun Sims3J2meRemake() {
         ) {
             Text("Дн.${s.day} %02d:%02d".format(s.hour, s.minute), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             Text("${s.simoleons} §", color = Color(0xFF4ADE80), fontWeight = FontWeight.Black, fontSize = 13.sp)
-            Text("${lifetimePoints}LP", color = Color(0xFFFDE047), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Text("Ур.${eng.careerLevel} • ${lifetimePoints}LP", color = Color(0xFFFDE047), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            SmallTagBtn("◎") { panOffset = Offset.Zero; zoom = 1.55f }
             SmallTagBtn(if (musicOn) "♪" else "🔇") { musicOn = !musicOn }
-            SmallTagBtn("-") { zoom = (zoom - 0.15f).coerceAtLeast(0.75f) }
-            SmallTagBtn("+") { zoom = (zoom + 0.15f).coerceAtMost(1.85f) }
+            SmallTagBtn("-") { zoom = (zoom - 0.15f).coerceAtLeast(0.95f) }
+            SmallTagBtn("+") { zoom = (zoom + 0.15f).coerceAtMost(2.2f) }
         }
 
-        // Нижний левый HUD: портрет и потребности
+        // Нижний левый HUD
         Row(
             modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).background(SimsBluePanel, RoundedCornerShape(12.dp)).border(1.5.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -518,9 +506,9 @@ fun Sims3J2meRemake() {
                 modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(appearance.skinTint)).border(2.dp, SimsGreenPlumbob, CircleShape).clickable { screen = "CAS" },
                 contentAlignment = Alignment.Center
             ) {
-                simPortrait?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(40.dp), filterQuality = FilterQuality.None) }
+                simPortrait?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(38.dp), filterQuality = FilterQuality.None) }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.width(126.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.width(128.dp)) {
                 Text("${appearance.name} • ${selectedTrait.title}", color = Color(0xFF93C5FD), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 SegmentedNeedBar("Еда", s.hunger)
                 SegmentedNeedBar("Сон", s.energy)
@@ -529,46 +517,85 @@ fun Sims3J2meRemake() {
             }
         }
 
-        // Нижние кнопки управления
+        // Нижние кнопки
         Row(modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             J2meHudButton("CAS") { JarAssets.playSelectSound(ctx); screen = "CAS" }
-            J2meHudButton("Лавка") { goLandmark("shop") }
-            J2meHudButton("Дом") { goLandmark("home") }
-            J2meHudButton("Работа") { goLandmark("office"); pushAction("РАБ") }
+            J2meHudButton("Лавка") { openLandmarkModal("shop") }
+            J2meHudButton("Дом") { openLandmarkModal("home") }
+            J2meHudButton("Работа") { openLandmarkModal("office") }
             Button(
-                onClick = { pushAction(activeLm.shortTag) },
+                onClick = { openLandmarkModal(activeLm.id) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.border(1.5.dp, Color(0xFF86EFAC), RoundedCornerShape(10.dp))
             ) {
-                Text("${tile.type.title}: ${activeLm.shortTag}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("Войти: ${activeLm.shortTag}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             }
         }
 
         if (activeModal == "HOME") {
-            Box(modifier = Modifier.align(Alignment.Center).width(340.dp).background(SimsBluePanel, RoundedCornerShape(12.dp)).border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(12.dp)) {
+            Box(modifier = Modifier.align(Alignment.Center).width(350.dp).background(SimsBluePanel, RoundedCornerShape(12.dp)).border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("ДОМ СИМА", color = Color(0xFF93C5FD), fontWeight = FontWeight.Black)
+                        Text(activeLm.title.uppercase(), color = Color(0xFF93C5FD), fontWeight = FontWeight.Black)
                         Text("✕", color = Color.White, modifier = Modifier.clickable { activeModal = null })
                     }
-                    J2meMenuButton("Поесть") {
-                        JarAssets.playSelectSound(ctx)
+                    J2meMenuButton("Поесть на кухне (+Еда)") {
                         eng.eat(bonusHunger = if (selectedTrait == SimTrait.COOK) 15 else 0)
                         claimWishIfMatched(usedEat = true)
                         actionQueue = (actionQueue + "Еда").takeLast(3)
                         activeModal = null
                     }
-                    J2meMenuButton("Выспаться и душ") { pushAction("ДОМ"); activeModal = null }
+                    J2meMenuButton("Сон до 07:00 (100% Сон)") {
+                        eng.sleepUntilMorning()
+                        actionQueue = (actionQueue + "Сон").takeLast(3)
+                        activeModal = null
+                    }
+                    J2meMenuButton("Встреча и отдых (+Фан)") {
+                        pushAction(activeLm.shortTag)
+                        activeModal = null
+                    }
+                }
+            }
+        }
+
+        if (activeModal == "CAREER") {
+            Box(modifier = Modifier.align(Alignment.Center).width(360.dp).background(SimsBluePanel, RoundedCornerShape(12.dp)).border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${activeLm.title} • Ур.${eng.careerLevel}", color = Color(0xFF38BDF8), fontWeight = FontWeight.Black)
+                        Text("✕", color = Color.White, modifier = Modifier.clickable { activeModal = null })
+                    }
+                    Text("Смен до повышения: ${3 - (eng.shiftsCompleted % 3)} • Сон: ${s.energy}%", color = Color.White, fontSize = 12.sp)
+                    J2meMenuButton("Отработать смену (2ч)") {
+                        pushAction(activeLm.shortTag)
+                        activeModal = null
+                    }
+                }
+            }
+        }
+
+        if (activeModal == "CITY") {
+            Box(modifier = Modifier.align(Alignment.Center).width(360.dp).background(SimsBluePanel, RoundedCornerShape(12.dp)).border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(activeLm.title.uppercase(), color = Color(0xFFC084FC), fontWeight = FontWeight.Black)
+                        Text("✕", color = Color.White, modifier = Modifier.clickable { activeModal = null })
+                    }
+                    Text(activeLm.actionLabel, color = Color(0xFFE2E8F0), fontSize = 12.sp)
+                    J2meMenuButton("Выполнить активность") {
+                        pushAction(activeLm.shortTag)
+                        activeModal = null
+                    }
                 }
             }
         }
 
         if (activeModal == "SHOP") {
-            Box(modifier = Modifier.align(Alignment.Center).width(420.dp).background(SimsBluePanel, RoundedCornerShape(12.dp)).border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(12.dp)) {
+            Box(modifier = Modifier.align(Alignment.Center).width(440.dp).background(SimsBluePanel, RoundedCornerShape(12.dp)).border(2.dp, SimsBlueBorder, RoundedCornerShape(12.dp)).padding(12.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("ВИТРИНА МАГАЗИНА", color = Color(0xFFFBBF24), fontWeight = FontWeight.Black, fontSize = 14.sp)
+                        Text("ВИТРИНА • СПРОС ${eng.shopDemand}%", color = Color(0xFFFBBF24), fontWeight = FontWeight.Black, fontSize = 14.sp)
                         Text("✕", color = Color.White, modifier = Modifier.clickable { activeModal = null })
                     }
                     eng.shopInventory.forEach { item ->
@@ -584,6 +611,12 @@ fun Sims3J2meRemake() {
                                 SmallTagBtn("+Товар") { eng.buyStock(item.id, discount = if (selectedTrait == SimTrait.FRUGAL) 5 else 0) }
                             }
                         }
+                    }
+                    J2meMenuButton("Открыть кассу (продать партию)") {
+                        val sold = eng.sellBatchInShop()
+                        actionQueue = (actionQueue + "Касса").takeLast(3)
+                        if (sold > 0) claimWishIfMatched(usedShopSale = true)
+                        activeModal = null
                     }
                 }
             }
