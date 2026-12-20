@@ -4,9 +4,9 @@ import androidx.compose.runtime.*
 import kotlin.random.Random
 
 class GameEngine {
-    val gridSize = 6
+    val gridSize = 8
     val mapTiles = mutableStateListOf<MapTile>()
-    var sim by mutableStateOf(SimProfile())
+    var sim by mutableStateOf(SimProfile(gridX = 1, gridY = 1))
 
     val shopInventory = mutableStateListOf(
         ShopItem("pie", "Пирог", 15, 32, 3),
@@ -20,11 +20,13 @@ class GameEngine {
             for (x in 0 until gridSize) {
                 val t = when {
                     x == 1 && y == 1 -> TileType.HOME
-                    x == 4 && y == 1 -> TileType.SHOP
-                    x == 4 && y == 4 -> TileType.OFFICE
-                    x == 1 && y == 4 -> TileType.PARK
-                    x == 2 || y == 3 -> TileType.ROAD
-                    (x == 1 && y == 2) || (x == 3 && y == 2) || (x == 4 && y == 2) -> TileType.SIDEWALK
+                    x == 5 && y == 1 -> TileType.SHOP
+                    x == 5 && y == 5 -> TileType.OFFICE
+                    x == 1 && y == 5 -> TileType.PARK
+                    x == 2 && y == 5 -> TileType.PARK
+                    x == 3 || y == 3 -> TileType.ROAD
+                    (x == 1 && y == 2) || (x == 2 && y == 2) || (x == 4 && y == 2) || (x == 5 && y == 2) -> TileType.SIDEWALK
+                    (x == 1 && y == 4) || (x == 4 && y == 4) || (x == 5 && y == 4) -> TileType.SIDEWALK
                     else -> TileType.GRASS
                 }
                 mapTiles.add(MapTile(x, y, t))
@@ -38,7 +40,8 @@ class GameEngine {
         tick(15)
     }
 
-    fun currentTile(): MapTile = mapTiles.first { it.x == sim.gridX && it.y == sim.gridY }
+    fun currentTile(): MapTile = mapTiles.firstOrNull { it.x == sim.gridX && it.y == sim.gridY }
+        ?: mapTiles.first()
 
     fun changePrice(id: String, delta: Int) {
         val i = shopInventory.indexOfFirst { it.id == id }; if (i == -1) return
@@ -91,7 +94,7 @@ class GameEngine {
                 sim = sim.copy(
                     funLevel = (sim.funLevel + 30).coerceIn(0, 100),
                     energy = (sim.energy - 5).coerceIn(0, 100),
-                    statusLog = "Прогулка в парке: настроение выше"
+                    statusLog = "Прогулка у фонтана в парке"
                 )
                 tick(45)
             }

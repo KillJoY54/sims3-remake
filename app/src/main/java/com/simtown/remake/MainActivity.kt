@@ -343,7 +343,7 @@ fun Sims3J2meRemake() {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             J2meHudButton("Лавка") {
-                eng.moveTo(4, 1)
+                eng.moveTo(5, 1)
                 activeModal = if (activeModal == "SHOP") null else "SHOP"
             }
             J2meHudButton("Дом") {
@@ -351,7 +351,7 @@ fun Sims3J2meRemake() {
                 activeModal = if (activeModal == "HOME") null else "HOME"
             }
             J2meHudButton("Работа") {
-                eng.moveTo(4, 4)
+                eng.moveTo(5, 5)
                 pushAction("Раб")
             }
             Button(
