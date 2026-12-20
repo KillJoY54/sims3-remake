@@ -4,38 +4,52 @@ import androidx.compose.runtime.*
 import kotlin.random.Random
 
 class GameEngine {
-    val gridSize = 8
+    val gridSize = 10
     val mapTiles = mutableStateListOf<MapTile>()
     var sim by mutableStateOf(SimProfile(gridX = 1, gridY = 1))
+    var activeLandmark by mutableStateOf(MacroMapAgent.landmarks.first())
+        private set
 
     val shopInventory = mutableStateListOf(
         ShopItem("pie", "Пирог", 15, 32, 3),
         ShopItem("lamp", "Лампа", 40, 78, 2),
         ShopItem("toy", "Фигурка ламы", 25, 54, 4),
-        ShopItem("coffee", "Кофе-сет", 18, 38, 2)
+        ShopItem("coffee", "Кофе-сет", 18, 38, 2),
+        ShopItem("outfit", "Куртка", 35, 72, 2)
     )
 
     init {
+        val landmarkCoords = MacroMapAgent.landmarks.associate { (it.x to it.y) to it }
         for (y in 0 until gridSize) {
             for (x in 0 until gridSize) {
-                val t = when {
-                    x == 1 && y == 1 -> TileType.HOME
-                    x == 5 && y == 1 -> TileType.SHOP
-                    x == 5 && y == 5 -> TileType.OFFICE
-                    (x == 1 && y == 5) || (x == 2 && y == 5) -> TileType.PARK
-                    x == 3 || y == 3 -> TileType.ROAD
-                    (x == 1 && y == 2) || (x == 2 && y == 2) || (x == 4 && y == 2) || (x == 5 && y == 2) -> TileType.SIDEWALK
-                    (x == 1 && y == 4) || (x == 4 && y == 4) || (x == 5 && y == 4) -> TileType.SIDEWALK
+                val lm = landmarkCoords[x to y]
+                val type = when {
+                    lm?.id == "home" || lm?.id == "neighbor" -> TileType.HOME
+                    lm?.id == "shop" || lm?.id == "boutique" || lm?.id == "bookstore" -> TileType.SHOP
+                    lm?.id == "office" || lm?.id == "hospital" -> TileType.OFFICE
+                    lm?.id == "park" || lm?.id == "beach" -> TileType.PARK
+                    x == 4 || y == 5 -> TileType.ROAD
+                    x == 5 || y == 6 -> TileType.SIDEWALK
                     else -> TileType.GRASS
                 }
-                mapTiles.add(MapTile(x, y, t))
+                mapTiles.add(MapTile(x, y, type))
             }
         }
     }
 
+    fun moveToLandmark(id: String) {
+        val lm = MacroMapAgent.landmarks.firstOrNull { it.id == id } ?: return
+        activeLandmark = lm
+        sim = sim.copy(gridX = lm.x, gridY = lm.y, statusLog = "Путь в ${lm.title}")
+        tick(15)
+    }
+
     fun moveTo(x: Int, y: Int) {
         val t = mapTiles.firstOrNull { it.x == x && it.y == y } ?: return
-        sim = sim.copy(gridX = x, gridY = y, statusLog = "Переход: ${t.type.title}")
+        val lm = MacroMapAgent.landmarkAt(x, y)
+        if (lm != null) activeLandmark = lm
+        val label = lm?.title ?: t.type.title
+        sim = sim.copy(gridX = x, gridY = y, statusLog = "Переход: $label")
         tick(15)
     }
 
@@ -70,58 +84,45 @@ class GameEngine {
     }
 
     fun action(officeBonus: Int = 0, parkBonusFun: Int = 0) {
-        when (currentTile().type) {
-            TileType.HOME -> {
+        val lm = MacroMapAgent.landmarkAt(sim.gridX, sim.gridY) ?: activeLandmark
+        activeLandmark = lm
+
+        if (lm.id == "shop") {
+            val avail = shopInventory.filter { it.stock > 0 }
+            if (avail.isEmpty()) {
+                sim = sim.copy(statusLog = "Полки пусты — закупи товар")
+                return
+            }
+            val item = avail.random()
+            val idx = shopInventory.indexOfFirst { it.id == item.id }
+            val ratio = item.sellPrice.toFloat() / item.buyCost.coerceAtLeast(1)
+            if (Random.nextFloat() < if (ratio <= 2.1f) 0.8f else 0.35f) {
+                shopInventory[idx] = item.copy(stock = item.stock - 1)
                 sim = sim.copy(
-                    energy = (sim.energy + 35).coerceIn(0, 100),
-                    hunger = (sim.hunger + 25).coerceIn(0, 100),
-                    hygiene = (sim.hygiene + 25).coerceIn(0, 100),
-                    statusLog = "Дом: душ, еда и сон восстановлены"
+                    simoleons = sim.simoleons + item.sellPrice,
+                    funLevel = (sim.funLevel + 8).coerceIn(0, 100),
+                    statusLog = "Лавка: продан ${item.name} (+${item.sellPrice} §)"
                 )
-                tick(60)
+            } else {
+                sim = sim.copy(statusLog = "Цена высоковата — покупатели ушли")
             }
-            TileType.OFFICE -> {
-                val pay = 160 + officeBonus
-                sim = sim.copy(
-                    simoleons = sim.simoleons + pay,
-                    energy = (sim.energy - 25).coerceIn(0, 100),
-                    funLevel = (sim.funLevel - 10).coerceIn(0, 100),
-                    statusLog = "Смена закрыта: +$pay §"
-                )
-                tick(120)
-            }
-            TileType.PARK -> {
-                sim = sim.copy(
-                    funLevel = (sim.funLevel + 30 + parkBonusFun).coerceIn(0, 100),
-                    energy = (sim.energy - 5).coerceIn(0, 100),
-                    statusLog = "Прогулка у фонтана в парке"
-                )
-                tick(45)
-            }
-            TileType.SHOP -> {
-                val avail = shopInventory.filter { it.stock > 0 }
-                if (avail.isEmpty()) {
-                    sim = sim.copy(statusLog = "Полки пусты — закупи товар")
-                    return
-                }
-                val item = avail.random()
-                val i = shopInventory.indexOfFirst { it.id == item.id }
-                val ratio = item.sellPrice.toFloat() / item.buyCost.coerceAtLeast(1)
-                val chance = if (ratio <= 2.1f) 0.8f else 0.35f
-                if (Random.nextFloat() < chance) {
-                    shopInventory[i] = item.copy(stock = item.stock - 1)
-                    sim = sim.copy(
-                        simoleons = sim.simoleons + item.sellPrice,
-                        funLevel = (sim.funLevel + 8).coerceIn(0, 100),
-                        statusLog = "Касса: продан ${item.name} (+${item.sellPrice} §)"
-                    )
-                } else {
-                    sim = sim.copy(statusLog = "Цена высоковата — покупатели ушли")
-                }
-                tick(45)
-            }
-            else -> sim = sim.copy(statusLog = "Выбери Дом, Лавку, Офис или Парк")
+            tick(45)
+            return
         }
+
+        val extraPay = if (lm.category == DistrictCategory.CAREER) officeBonus else 0
+        val extraFun = if (lm.category == DistrictCategory.PARK) parkBonusFun else 0
+        val nextMoney = (sim.simoleons + lm.payDelta + extraPay).coerceAtLeast(0)
+
+        sim = sim.copy(
+            simoleons = nextMoney,
+            hunger = (sim.hunger + lm.hungerDelta).coerceIn(0, 100),
+            energy = (sim.energy + lm.energyDelta).coerceIn(0, 100),
+            funLevel = (sim.funLevel + lm.funDelta + extraFun).coerceIn(0, 100),
+            hygiene = (sim.hygiene + lm.hygieneDelta).coerceIn(0, 100),
+            statusLog = "${lm.title}: ${lm.actionLabel}"
+        )
+        tick(if (lm.category == DistrictCategory.CAREER) 120 else 45)
     }
 
     private fun tick(m: Int) {

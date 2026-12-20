@@ -35,7 +35,24 @@ object JarAssets {
 
     fun loadBitmap(context: Context, name: String): ImageBitmap? = loadRaw(context, name)?.asImageBitmap()
 
+    fun cropAtlas(context: Context, name: String, cols: Int, rows: Int, col: Int, row: Int): ImageBitmap? {
+        val raw = loadRaw(context, name) ?: return null
+        val cellW = (raw.width / cols).coerceAtLeast(1)
+        val cellH = (raw.height / rows).coerceAtLeast(1)
+        val x = (col * cellW).coerceIn(0, (raw.width - cellW).coerceAtLeast(0))
+        val y = (row * cellH).coerceIn(0, (raw.height - cellH).coerceAtLeast(0))
+        return try {
+            Bitmap.createBitmap(raw, x, y, cellW, cellH).asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun loadCleanPortrait(context: Context): ImageBitmap? = loadBitmap(context, "icon.png")
+
+    fun loadHudQueueAtlas(context: Context): ImageBitmap? = loadBitmap(context, "hud_icons_action_queue.png")
+
+    fun loadUiElements(context: Context): ImageBitmap? = loadBitmap(context, "ui_elements.png")
 
     fun playSelectSound(context: Context) {
         for (assetPath in listOf("jar/ui_select.amr", "ui_select.amr")) {
