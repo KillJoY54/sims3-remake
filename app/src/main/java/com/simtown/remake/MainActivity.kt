@@ -102,16 +102,33 @@ fun Sims3J2meRemake() {
     }
 
     val eng = remember { GameEngine() }
+    val prefs = remember { ctx.getSharedPreferences("simtown_save", android.content.Context.MODE_PRIVATE) }
+    LaunchedEffect(Unit) {
+        val savedMoney = prefs.getInt("simoleons", -1)
+        if (savedMoney >= 0) {
+            eng.sim = eng.sim.copy(
+                simoleons = savedMoney,
+                day = prefs.getInt("day", 1),
+                hour = prefs.getInt("hour", 8),
+                minute = prefs.getInt("minute", 0)
+            )
+        }
+    }
+    LaunchedEffect(s.simoleons, s.day, s.hour, s.minute) {
+        prefs.edit()
+            .putInt("simoleons", s.simoleons)
+            .putInt("day", s.day)
+            .putInt("hour", s.hour)
+            .putInt("minute", s.minute)
+            .apply()
+    }
     val s = eng.sim
     val tile = eng.currentTile()
     var activeModal by remember { mutableStateOf<String?>(null) } // null, "SHOP", "HOME"
     var actionQueue by remember { mutableStateOf(listOf<String>()) }
     var zoom by remember { mutableStateOf(1.55f) }
 
-    val simPortrait = remember {
-        JarAssets.cropPortrait(ctx, "sims_m_1_1_cas.png")
-            ?: JarAssets.cropPortrait(ctx, "sims_f_1_1_cas.png")
-    }
+    val simPortrait = remember { JarAssets.loadCleanPortrait(ctx) }
 
     fun pushAction(label: String) {
         actionQueue = (actionQueue + label).takeLast(3)
@@ -223,11 +240,12 @@ fun Sims3J2meRemake() {
             }
         }
 
-        // Очередь действий
-        Row(
+        // Очередь действий + бейдж участка
+        Column(
             modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             actionQueue.forEach { act ->
                 Box(
                     modifier = Modifier
@@ -238,6 +256,16 @@ fun Sims3J2meRemake() {
                 ) {
                     Text(act.take(4), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+
+            Box(
+                modifier = Modifier
+                    .background(SimsBluePanel, RoundedCornerShape(6.dp))
+                    .border(1.dp, SimsBlueBorder, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text("${tile.type.title} • ${s.statusLog}", color = Color(0xFFBAE6FD), fontSize = 10.sp, maxLines = 1)
             }
         }
 

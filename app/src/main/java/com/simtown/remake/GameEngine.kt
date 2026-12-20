@@ -6,7 +6,7 @@ import kotlin.random.Random
 class GameEngine {
     val gridSize = 6
     val mapTiles = mutableStateListOf<MapTile>()
-    var sim by mutableStateOf(SimProfile()); private set
+    var sim by mutableStateOf(SimProfile())
 
     val shopInventory = mutableStateListOf(
         ShopItem("pie", "Пирог", 15, 32, 3),

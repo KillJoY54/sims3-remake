@@ -37,38 +37,9 @@ object JarAssets {
         return loadRaw(context, name)?.asImageBitmap()
     }
 
-    fun cropPortrait(context: Context, name: String): ImageBitmap? {
-        val raw = loadRaw(context, name) ?: return null
-        val w = (raw.width / 4).coerceAtLeast(1).coerceAtMost(raw.width)
-        val h = (raw.height / 2).coerceAtLeast(1).coerceAtMost(raw.height)
-        return try {
-            val cropped = Bitmap.createBitmap(raw, 0, 0, w, h)
-            trimTransparent(cropped).asImageBitmap()
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun trimTransparent(bmp: Bitmap): Bitmap {
-        val w = bmp.width
-        val h = bmp.height
-        var minX = w
-        var minY = h
-        var maxX = -1
-        var maxY = -1
-        for (y in 0 until h) {
-            for (x in 0 until w) {
-                val a = (bmp.getPixel(x, y) ushr 24) and 0xFF
-                if (a > 24) {
-                    if (x < minX) minX = x
-                    if (y < minY) minY = y
-                    if (x > maxX) maxX = x
-                    if (y > maxY) maxY = y
-                }
-            }
-        }
-        if (maxX <= minX || maxY <= minY) return bmp
-        return Bitmap.createBitmap(bmp, minX, minY, maxX - minX + 1, maxY - minY + 1)
+    // Безопасный портрет: берём icon.png если есть, иначе null (чтобы не тянуть битый кроп спрайт-листа)
+    fun loadCleanPortrait(context: Context): ImageBitmap? {
+        return loadBitmap(context, "icon.png")
     }
 
     fun playSelectSound(context: Context) {
