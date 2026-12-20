@@ -9,11 +9,11 @@ object J2meTextAuditSubagent {
         "Закрыть смену в офисе",
         "Перекусить дома на кухне",
         "Продать товар в лавке",
-        "Прогуляться в парке",
-        "Заглянуть в бутик за стилем",
-        "Провести вечер в клубе",
-        "Отдохнуть у моря на пляже",
-        "Забрать бонус в ратуше"
+        "Прогуляться у фонтана",
+        "Обновить стиль в бутике",
+        "Заглянуть в клуб вечером",
+        "Отдохнуть на пляже",
+        "Помочь в больнице"
     )
 
     fun loadCleanPhrases(context: Context): List<String> {
@@ -33,18 +33,17 @@ object J2meTextAuditSubagent {
                     .split(Regex("[\\r\\n\\u0000-\\u001F]+"))
                     .map { it.trim() }
                     .filter { line ->
-                        if (line.length !in 10..44) return@filter false
-                        if (line.count { it == ',' || it == ';' || it == '{' || it == '}' } >= 2) return@filter false
+                        if (line.length !in 12..36) return@filter false
+                        if (line.any { it in setOf(',', ';', '{', '}', '@', '#', '$', '%', '^', '*', '=', '<', '>', '~', '`', '\\', '|') }) return@filter false
                         val cyr = line.count { it in 'А'..'я' || it == 'ё' || it == 'Ё' }
                         val spaces = line.count { it == ' ' }
-                        val symbols = line.count { !it.isLetterOrDigit() && it !in listOf(' ', '-', '!') }
-                        cyr >= 8 && spaces >= 1 && symbols <= 1
+                        cyr >= 10 && spaces >= 1
                     }
             } catch (_: Exception) {
             }
         }
 
-        val result = (extracted.distinct().take(24) + curatedPhrases).distinct()
+        val result = (extracted.distinct().take(12) + curatedPhrases).distinct()
         cache = result
         return result
     }

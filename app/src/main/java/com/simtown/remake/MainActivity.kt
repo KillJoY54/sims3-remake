@@ -278,6 +278,17 @@ fun Sims3J2meRemake() {
             lm.id to SpriteAtlasSubagent.cropCell(ctx, "macromap_houses.png", lm.atlasCol, lm.atlasRow)
         }
     }
+    val roomSprites = remember {
+        mapOf(
+            "bed" to JarAssets.loadBitmap(ctx, "home_objects_02.png"),
+            "fridge" to JarAssets.loadBitmap(ctx, "home_objects.png"),
+            "stove" to JarAssets.loadBitmap(ctx, "home_objects_03.png"),
+            "tv" to JarAssets.loadBitmap(ctx, "home_objects_04.png"),
+            "shower" to JarAssets.loadBitmap(ctx, "home_objects_03.png"),
+            "toilet" to JarAssets.loadBitmap(ctx, "home_objects.png"),
+            "door" to JarAssets.loadBitmap(ctx, "home_object_door_01.png")
+        )
+    }
 
     LaunchedEffect(Unit) {
         val savedMoney = prefs.getInt("simoleons", -1)
@@ -370,13 +381,11 @@ fun Sims3J2meRemake() {
             Box(modifier = Modifier.fillMaxSize().padding(horizontal = 52.dp, vertical = 48.dp)) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width; val h = size.height
-                    drawRect(Color(0xFF3F7D20), Offset.Zero, Size(w, h))
-                    // Пол кухни/ванной (плитка) и гостиной (ковёр)
-                    drawRect(Color(0xFFCBD5E1), Offset(w * 0.12f, h * 0.14f), Size(w * 0.56f, h * 0.36f))
-                    drawRect(Color(0xFFB91C1C), Offset(w * 0.12f, h * 0.50f), Size(w * 0.68f, h * 0.36f))
-                    // Стены
-                    drawRect(Color(0xFF9A3412), Offset(w * 0.12f, h * 0.12f), Size(w * 0.68f, 16f))
-                    drawRect(Color(0xFF7C2D12), Offset(w * 0.12f, h * 0.12f), Size(16f, h * 0.74f))
+                    drawRect(Color(0xFF143624), Offset.Zero, Size(w, h))
+                    drawRect(Color(0xFF284B63), Offset(w * 0.10f, h * 0.14f), Size(w * 0.80f, h * 0.74f))
+                    drawRect(Color(0xFF3B6978), Offset(w * 0.10f, h * 0.14f), Size(w * 0.80f, 14f))
+                    drawRect(Color(0xFF204051), Offset(w * 0.10f, h * 0.14f), Size(14f, h * 0.74f))
+                    drawRect(Color(0xFF1D3557), Offset(w * 0.16f, h * 0.54f), Size(w * 0.64f, h * 0.26f), style = Stroke(3f))
                     // Сим в центре дома
                     drawCircle(outfitColor, 18f, Offset(w * 0.48f, h * 0.52f))
                     drawCircle(Color(appearance.skinTint), 11f, Offset(w * 0.48f, h * 0.45f))
@@ -398,7 +407,18 @@ fun Sims3J2meRemake() {
                             .clickable { JarAssets.playSelectSound(ctx); selectedObject = obj }
                             .padding(horizontal = 8.dp, vertical = 5.dp)
                     ) {
-                        Text("${obj.title} (${obj.room})", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            roomSprites[obj.id]?.let { bmp ->
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    contentScale = ContentScale.Fit,
+                                    filterQuality = FilterQuality.None
+                                )
+                            }
+                            Text("${obj.title} (${obj.room})", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
@@ -568,7 +588,8 @@ fun Sims3J2meRemake() {
                 modifier = Modifier.size(46.dp).clip(CircleShape).background(Color(appearance.skinTint)).border(2.dp, SimsGreenPlumbob, CircleShape).clickable { screen = "CAS" },
                 contentAlignment = Alignment.Center
             ) {
-                simPortrait?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(36.dp), filterQuality = FilterQuality.None) }
+                val av = simPortrait ?: JarAssets.loadCleanPortrait(ctx)
+                av?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(40.dp), contentScale = ContentScale.Crop, filterQuality = FilterQuality.None) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.width(126.dp)) {
                 Text("${appearance.name} • ${selectedQualities.take(2).joinToString()}", color = Color(0xFF93C5FD), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
