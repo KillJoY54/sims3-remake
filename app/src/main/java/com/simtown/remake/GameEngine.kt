@@ -22,8 +22,7 @@ class GameEngine {
                     x == 1 && y == 1 -> TileType.HOME
                     x == 5 && y == 1 -> TileType.SHOP
                     x == 5 && y == 5 -> TileType.OFFICE
-                    x == 1 && y == 5 -> TileType.PARK
-                    x == 2 && y == 5 -> TileType.PARK
+                    (x == 1 && y == 5) || (x == 2 && y == 5) -> TileType.PARK
                     x == 3 || y == 3 -> TileType.ROAD
                     (x == 1 && y == 2) || (x == 2 && y == 2) || (x == 4 && y == 2) || (x == 5 && y == 2) -> TileType.SIDEWALK
                     (x == 1 && y == 4) || (x == 4 && y == 4) || (x == 5 && y == 4) -> TileType.SIDEWALK
@@ -46,31 +45,31 @@ class GameEngine {
     fun changePrice(id: String, delta: Int) {
         val i = shopInventory.indexOfFirst { it.id == id }; if (i == -1) return
         val item = shopInventory[i]
-        val nextPrice = (item.sellPrice + delta).coerceAtLeast(item.buyCost + 5)
-        shopInventory[i] = item.copy(sellPrice = nextPrice)
+        shopInventory[i] = item.copy(sellPrice = (item.sellPrice + delta).coerceAtLeast(item.buyCost + 5))
     }
 
-    fun buyStock(id: String) {
+    fun buyStock(id: String, discount: Int = 0) {
         val i = shopInventory.indexOfFirst { it.id == id }; if (i == -1) return
         val item = shopInventory[i]
-        if (sim.simoleons < item.buyCost) {
+        val cost = (item.buyCost - discount).coerceAtLeast(1)
+        if (sim.simoleons < cost) {
             sim = sim.copy(statusLog = "Не хватает § на закупку")
             return
         }
-        sim = sim.copy(simoleons = sim.simoleons - item.buyCost, statusLog = "Закуплено: ${item.name}")
+        sim = sim.copy(simoleons = sim.simoleons - cost, statusLog = "Закуплено: ${item.name}")
         shopInventory[i] = item.copy(stock = item.stock + 1)
     }
 
-    fun eat() {
+    fun eat(bonusHunger: Int = 0) {
         sim = sim.copy(
-            hunger = (sim.hunger + 35).coerceIn(0, 100),
+            hunger = (sim.hunger + 35 + bonusHunger).coerceIn(0, 100),
             funLevel = (sim.funLevel + 5).coerceIn(0, 100),
             statusLog = "Дом: перекус на кухне"
         )
         tick(25)
     }
 
-    fun action() {
+    fun action(officeBonus: Int = 0, parkBonusFun: Int = 0) {
         when (currentTile().type) {
             TileType.HOME -> {
                 sim = sim.copy(
@@ -82,17 +81,18 @@ class GameEngine {
                 tick(60)
             }
             TileType.OFFICE -> {
+                val pay = 160 + officeBonus
                 sim = sim.copy(
-                    simoleons = sim.simoleons + 160,
+                    simoleons = sim.simoleons + pay,
                     energy = (sim.energy - 25).coerceIn(0, 100),
                     funLevel = (sim.funLevel - 10).coerceIn(0, 100),
-                    statusLog = "Смена закрыта: +160 §"
+                    statusLog = "Смена закрыта: +$pay §"
                 )
                 tick(120)
             }
             TileType.PARK -> {
                 sim = sim.copy(
-                    funLevel = (sim.funLevel + 30).coerceIn(0, 100),
+                    funLevel = (sim.funLevel + 30 + parkBonusFun).coerceIn(0, 100),
                     energy = (sim.energy - 5).coerceIn(0, 100),
                     statusLog = "Прогулка у фонтана в парке"
                 )
@@ -138,15 +138,6 @@ class GameEngine {
             avg >= 45 -> "Норм"
             else -> "На грани"
         }
-        sim = sim.copy(
-            day = d,
-            hour = tot / 60,
-            minute = tot % 60,
-            hunger = h,
-            energy = e,
-            funLevel = f,
-            hygiene = y,
-            mood = mood
-        )
+        sim = sim.copy(day = d, hour = tot / 60, minute = tot % 60, hunger = h, energy = e, funLevel = f, hygiene = y, mood = mood)
     }
 }

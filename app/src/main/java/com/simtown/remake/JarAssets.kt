@@ -12,11 +12,11 @@ import java.io.FileOutputStream
 object JarAssets {
     private val cache = mutableMapOf<String, Bitmap?>()
     private var clickPlayer: MediaPlayer? = null
+    private var bgmPlayer: MediaPlayer? = null
 
     private fun loadRaw(context: Context, name: String): Bitmap? {
         if (cache.containsKey(name)) return cache[name]
-        val candidates = listOf("jar/$name", name)
-        for (path in candidates) {
+        for (path in listOf("jar/$name", name)) {
             try {
                 context.assets.open(path).use { stream ->
                     val opts = BitmapFactory.Options().apply { inScaled = false }
@@ -33,18 +33,12 @@ object JarAssets {
         return null
     }
 
-    fun loadBitmap(context: Context, name: String): ImageBitmap? {
-        return loadRaw(context, name)?.asImageBitmap()
-    }
+    fun loadBitmap(context: Context, name: String): ImageBitmap? = loadRaw(context, name)?.asImageBitmap()
 
-    // Безопасный портрет: берём icon.png если есть, иначе null (чтобы не тянуть битый кроп спрайт-листа)
-    fun loadCleanPortrait(context: Context): ImageBitmap? {
-        return loadBitmap(context, "icon.png")
-    }
+    fun loadCleanPortrait(context: Context): ImageBitmap? = loadBitmap(context, "icon.png")
 
     fun playSelectSound(context: Context) {
-        val candidates = listOf("jar/ui_select.amr", "ui_select.amr")
-        for (assetPath in candidates) {
+        for (assetPath in listOf("jar/ui_select.amr", "ui_select.amr")) {
             try {
                 val outFile = File(context.cacheDir, "ui_select.amr")
                 if (!outFile.exists()) {
@@ -55,6 +49,35 @@ object JarAssets {
                 clickPlayer?.release()
                 clickPlayer = MediaPlayer().apply {
                     setDataSource(outFile.absolutePath)
+                    prepare()
+                    start()
+                }
+                return
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun setMenuMusicEnabled(context: Context, enabled: Boolean) {
+        if (!enabled) {
+            try { bgmPlayer?.pause() } catch (_: Exception) {}
+            return
+        }
+        if (bgmPlayer != null) {
+            try { bgmPlayer?.start(); return } catch (_: Exception) {}
+        }
+        for (assetPath in listOf("jar/menu.mid", "menu.mid")) {
+            try {
+                val outFile = File(context.cacheDir, "menu.mid")
+                if (!outFile.exists()) {
+                    context.assets.open(assetPath).use { input ->
+                        FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                    }
+                }
+                bgmPlayer = MediaPlayer().apply {
+                    setDataSource(outFile.absolutePath)
+                    isLooping = true
+                    setVolume(0.35f, 0.35f)
                     prepare()
                     start()
                 }
