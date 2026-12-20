@@ -1,4 +1,5 @@
 package com.simtown.remake
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +13,8 @@ import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlin.math.abs
@@ -19,60 +22,200 @@ import kotlin.math.abs
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { Screen() } }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Sims3JarRemakeApp()
+            }
+        }
     }
 }
 
 @Composable
-fun Screen() {
-    val eng = remember { GameEngine() }; val s = eng.sim; val tile = eng.currentTile()
-    Column(Modifier.fillMaxSize().background(Color(0xFF1A222D)).padding(12.dp)) {
-        Row(Modifier.fillMaxWidth().background(Color(0xFF263242), RoundedCornerShape(12.dp)).padding(12.dp), Arrangement.SpaceBetween) {
-            Text("День ${s.day} • %02d:%02d".format(s.hour, s.minute), color = Color.White, fontWeight = FontWeight.Bold)
-            Text("${s.simoleons} §", color = Color(0xFF7CE38B), fontWeight = FontWeight.ExtraBold)
-        }
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF131922), RoundedCornerShape(16.dp))) {
-            Canvas(Modifier.fillMaxSize().pointerInput(Unit) {
-                detectTapGestures { tap ->
-                    val ox = size.width / 2f; val oy = size.height * 0.24f
-                    eng.mapTiles.minByOrNull { t ->
-                        abs(tap.x - (ox + (t.x - t.y) * 65f)) + abs(tap.y - (oy + (t.x + t.y) * 34f))
-                    }?.let { eng.moveTo(it) }
+fun Sims3JarRemakeApp() {
+    val ctx = LocalContext.current
+    var showTitle by remember { mutableStateOf(true) }
+    val titleBmp = remember { JarAssets.loadBitmap(ctx, "title_sims3.png") ?: JarAssets.loadBitmap(ctx, "splash_sims3.png") }
+    val splashBg = remember { JarAssets.loadBitmap(ctx, "splash_bg_01.png") }
+
+    if (showTitle) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF0A192F))
+                .clickable { showTitle = false },
+            contentAlignment = Alignment.Center
+        ) {
+            splashBg?.let {
+                Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (titleBmp != null) {
+                    Image(bitmap = titleBmp, contentDescription = "The Sims 3", modifier = Modifier.fillMaxWidth(0.85f))
+                } else {
+                    Text("THE SIMS 3 MOBILE", color = Color(0xFF60A5FA), fontWeight = FontWeight.Black, fontSize = 26.sp)
                 }
-            }) {
-                val ox = size.width / 2f; val oy = size.height * 0.24f
-                eng.mapTiles.forEach { t ->
-                    val cx = ox + (t.x - t.y) * 65f; val cy = oy + (t.x + t.y) * 34f
-                    val p = Path().apply { moveTo(cx, cy-34f); lineTo(cx+65f, cy); lineTo(cx, cy+34f); lineTo(cx-65f, cy); close() }
-                    drawPath(p, Color(t.type.colorHex))
-                    if (t.x == s.gridX && t.y == s.gridY) drawCircle(Color.White, 10f, Offset(cx, cy))
+                Button(onClick = { showTitle = false }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))) {
+                    Text("ИГРАТЬ (REMAKE)", fontWeight = FontWeight.Bold)
                 }
             }
-            Text(s.statusLog, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).background(Color(0xAA000000), RoundedCornerShape(8.dp)).padding(8.dp))
         }
-        if (tile.type == TileType.SHOP) {
-            Spacer(Modifier.height(8.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF263242))) {
-                Column(Modifier.padding(10.dp)) {
-                    Text("Магазинчик", color = Color(0xFFF3B700), fontWeight = FontWeight.Bold)
-                    eng.shopInventory.forEach { item ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text("${item.name} (${item.stock} шт.) • ${item.sellPrice} §", color = Color.White, fontSize = 13.sp)
-                            Button(onClick = { eng.buyStock(item.id) }) { Text("+${item.buyCost}§", fontSize = 12.sp) }
+        return
+    }
+
+    val eng = remember { GameEngine() }
+    val s = eng.sim
+    val tile = eng.currentTile()
+    var tab by remember { mutableStateOf("MAP") }
+
+    val simPortrait = remember {
+        JarAssets.loadBitmap(ctx, "sims_m_1_1_cas.png")
+            ?: JarAssets.loadBitmap(ctx, "sims_f_1_1_cas.png")
+            ?: JarAssets.loadBitmap(ctx, "icon.png")
+    }
+    val simSprite = remember {
+        JarAssets.loadBitmap(ctx, "sims_m_1_1_sw.png")
+            ?: JarAssets.loadBitmap(ctx, "sims_f_1_1_sw.png")
+    }
+    val macroHouses = remember { JarAssets.loadBitmap(ctx, "macromap_houses.png") }
+    val hudSmall = remember { JarAssets.loadBitmap(ctx, "hud_icons_small.png") }
+
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0B1320))) {
+        Row(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF13243B)).padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                hudSmall?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(24.dp)) }
+                Column {
+                    Text("День ${s.day}  %02d:%02d".format(s.hour, s.minute), color = Color.White, fontWeight = FontWeight.ExtraBold)
+                    Text(s.statusLog, color = Color(0xFF93C5FD), fontSize = 11.sp, maxLines = 1)
+                }
+            }
+            Text("${s.simoleons} §", color = Color(0xFF6EE7B7), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                "MAP" -> {
+                    val tileW = 112f
+                    val tileH = 56f
+                    Canvas(
+                        modifier = Modifier.fillMaxSize().background(Color(0xFF0E1A2B)).pointerInput(Unit) {
+                            detectTapGestures { tap ->
+                                val ox = size.width / 2f
+                                val oy = size.height * 0.22f
+                                eng.mapTiles.minByOrNull { t ->
+                                    val cx = ox + (t.x - t.y) * (tileW / 2f)
+                                    val cy = oy + (t.x + t.y) * (tileH / 2f)
+                                    abs(tap.x - cx) + abs(tap.y - cy) * 1.4f
+                                }?.let { eng.moveTo(it.x, it.y) }
+                            }
+                        }
+                    ) {
+                        val ox = size.width / 2f
+                        val oy = size.height * 0.22f
+                        eng.mapTiles.forEach { t ->
+                            val cx = ox + (t.x - t.y) * (tileW / 2f)
+                            val cy = oy + (t.x + t.y) * (tileH / 2f)
+                            val ground = Path().apply {
+                                moveTo(cx, cy - tileH / 2f); lineTo(cx + tileW / 2f, cy)
+                                lineTo(cx, cy + tileH / 2f); lineTo(cx - tileW / 2f, cy); close()
+                            }
+                            drawPath(ground, Color(t.type.baseColor))
+                            if (t.type in listOf(TileType.HOME, TileType.SHOP, TileType.OFFICE)) {
+                                val hWall = 26f
+                                val roof = Path().apply {
+                                    moveTo(cx, cy - tileH * 0.45f - hWall)
+                                    lineTo(cx + tileW * 0.36f, cy - 4f - hWall)
+                                    lineTo(cx, cy + tileH * 0.28f - hWall)
+                                    lineTo(cx - tileW * 0.36f, cy - 4f - hWall)
+                                    close()
+                                }
+                                drawPath(roof, Color(t.type.roofColor))
+                            }
+                            if (t.x == s.gridX && t.y == s.gridY) {
+                                val py = cy - 44f
+                                val plumbob = Path().apply {
+                                    moveTo(cx, py - 14f); lineTo(cx + 9f, py); lineTo(cx, py + 14f); lineTo(cx - 9f, py); close()
+                                }
+                                drawPath(plumbob, Color(0xFF22C55E))
+                                drawCircle(Color.White, 5f, Offset(cx, cy - 6f))
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC0B1320)).padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        macroHouses?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(36.dp)) }
+                        listOf(Triple("Дом", 1, 1), Triple("Лавка", 4, 1), Triple("Офис", 4, 4), Triple("Парк", 1, 4)).forEach { (lbl, x, y) ->
+                            OutlinedButton(onClick = { eng.moveTo(x, y) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 4.dp)) {
+                                Text(lbl, fontSize = 11.sp, color = Color.White)
+                            }
+                        }
+                    }
+                    simSprite?.let {
+                        Image(bitmap = it, contentDescription = null, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).size(56.dp))
+                    }
+                }
+                "SHOP" -> {
+                    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF111C2D)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Магазинчик • Витрина и цены", color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)
+                        eng.shopInventory.forEach { item ->
+                            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2D47))) {
+                                Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column {
+                                        Text("${item.name} (${item.stock} шт.)", color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Закуп ${item.buyCost} § • Цена ${item.sellPrice} §", color = Color(0xFF93C5FD), fontSize = 12.sp)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Button(onClick = { eng.changePrice(item.id, -5) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("-5", fontSize = 11.sp) }
+                                        Button(onClick = { eng.changePrice(item.id, 5) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("+5", fontSize = 11.sp) }
+                                        Button(onClick = { eng.buyStock(item.id) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Закуп", fontSize = 11.sp) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        Text("Сим: ${s.name} • ${s.mood}", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF101D30)).border(1.dp, Color(0xFF28436B)).padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (simPortrait != null) {
+                Image(bitmap = simPortrait, contentDescription = null, modifier = Modifier.size(52.dp))
+            } else {
+                Box(modifier = Modifier.size(52.dp).background(Color(0xFF22C55E), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                    Text(s.name.take(1), color = Color.Black, fontWeight = FontWeight.Black)
+                }
+            }
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Еда" to s.hunger, "Сон" to s.energy, "Фан" to s.funLevel, "Душ" to s.hygiene).forEach { (lbl, v) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(lbl, color = Color(0xFFCBD5E1), fontSize = 10.sp, modifier = Modifier.width(34.dp))
+                        Box(modifier = Modifier.weight(1f).height(9.dp).background(Color(0xFF1E293B), RoundedCornerShape(3.dp))) {
+                            Box(modifier = Modifier.fillMaxWidth(v / 100f).fillMaxHeight().background(if (v >= 65) Color(0xFF22C55E) else if (v >= 35) Color(0xFFEAB308) else Color(0xFFEF4444), RoundedCornerShape(3.dp)))
                         }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().background(Color(0xFF263242), RoundedCornerShape(14.dp)).padding(12.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Text("Еда:${s.hunger}%", color = Color(0xFF4ADE80)); Text("Сон:${s.energy}%", color = Color(0xFF4ADE80))
-                Text("Фан:${s.funLevel}%", color = Color(0xFF4ADE80)); Text("Душ:${s.hygiene}%", color = Color(0xFF4ADE80))
+
+        Row(modifier = Modifier.fillMaxWidth().background(Color(0xFF09101A)).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(onClick = { tab = "MAP" }, modifier = Modifier.weight(0.8f)) { Text("Карта", fontSize = 12.sp) }
+            Button(onClick = { eng.moveTo(4, 1); tab = "SHOP" }, modifier = Modifier.weight(0.9f)) { Text("Лавка", fontSize = 12.sp) }
+            Button(onClick = { eng.action() }, modifier = Modifier.weight(1.3f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))) {
+                Text("Дело (${tile.type.shortTag.ifEmpty { "OK" }})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = { eng.action() }, Modifier.fillMaxWidth()) { Text("Действие: ${tile.type.title}") }
         }
     }
 }
