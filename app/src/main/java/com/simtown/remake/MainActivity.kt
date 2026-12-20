@@ -102,7 +102,8 @@ fun Sims3J2meRemake() {
     }
 
     val eng = remember { GameEngine() }
-    val prefs = remember { ctx.getSharedPreferences("simtown_save", android.content.Context.MODE_PRIVATE) }
+    val s = eng.sim
+    val prefs = remember { ctx.getSharedPreferences("simtown_save_v4", android.content.Context.MODE_PRIVATE) }
     LaunchedEffect(Unit) {
         val savedMoney = prefs.getInt("simoleons", -1)
         if (savedMoney >= 0) {
@@ -122,7 +123,6 @@ fun Sims3J2meRemake() {
             .putInt("minute", s.minute)
             .apply()
     }
-    val s = eng.sim
     val tile = eng.currentTile()
     var activeModal by remember { mutableStateOf<String?>(null) } // null, "SHOP", "HOME"
     var actionQueue by remember { mutableStateOf(listOf<String>()) }
