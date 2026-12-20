@@ -9,18 +9,22 @@ import androidx.compose.ui.graphics.asImageBitmap
 
 data class AtlasGridSpec(
     val cols: Int,
-    val rows: Int
+    val rows: Int,
+    val singleFrame: Boolean = false
 )
 
 object SpriteAtlasSubagent {
     private val rawCache = mutableMapOf<String, Bitmap?>()
 
-    // Стартовые сетки для J2ME-атласов; при необходимости уточняются по выводу аудита размеров
+    // Спеки сверены по реальным размерам PNG из app/src/main/assets/jar
     private val specs = mapOf(
-        "macromap_houses.png" to AtlasGridSpec(4, 2),
-        "hud_icons_action_queue.png" to AtlasGridSpec(6, 2),
-        "hud_icons_small.png" to AtlasGridSpec(6, 1),
-        "ui_elements.png" to AtlasGridSpec(4, 3)
+        "hud_icons_action_queue.png" to AtlasGridSpec(1, 1, singleFrame = true),
+        "macromap_sims.png" to AtlasGridSpec(1, 1, singleFrame = true),
+        "ui_cas.png" to AtlasGridSpec(1, 1, singleFrame = true),
+        "macromap_cars.png" to AtlasGridSpec(3, 1),
+        "macromap_houses.png" to AtlasGridSpec(2, 2),
+        "hud_icons_small.png" to AtlasGridSpec(3, 2),
+        "ui_elements.png" to AtlasGridSpec(3, 2)
     )
 
     fun loadRaw(context: Context, name: String): Bitmap? {
@@ -44,11 +48,14 @@ object SpriteAtlasSubagent {
 
     fun cropCell(context: Context, name: String, col: Int, row: Int): ImageBitmap? {
         val raw = loadRaw(context, name) ?: return null
-        val spec = specs[name] ?: AtlasGridSpec(4, 2)
+        val spec = specs[name] ?: AtlasGridSpec(1, 1, singleFrame = true)
+        if (spec.singleFrame || (spec.cols == 1 && spec.rows == 1)) {
+            return raw.asImageBitmap()
+        }
         val cellW = (raw.width / spec.cols).coerceAtLeast(1)
         val cellH = (raw.height / spec.rows).coerceAtLeast(1)
-        val left = (col * cellW).coerceIn(0, (raw.width - 1).coerceAtLeast(0))
-        val top = (row * cellH).coerceIn(0, (raw.height - 1).coerceAtLeast(0))
+        val left = (col.coerceIn(0, spec.cols - 1) * cellW).coerceIn(0, (raw.width - 1).coerceAtLeast(0))
+        val top = (row.coerceIn(0, spec.rows - 1) * cellH).coerceIn(0, (raw.height - 1).coerceAtLeast(0))
         val rect = Rect(
             left,
             top,

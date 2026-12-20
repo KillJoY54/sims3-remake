@@ -250,7 +250,7 @@ fun Sims3J2meRemake() {
     var actionQueue by remember { mutableStateOf(listOf<String>()) }
     var zoom by remember { mutableStateOf(1.55f) }
     var lifetimePoints by remember { mutableStateOf(prefs.getInt("lp", 0)) }
-    val jarPhrases = remember { J2meLocalizationAgent.loadStrings(ctx) }
+    val jarPhrases = remember { J2meTextAuditSubagent.loadCleanPhrases(ctx) }
     var wishes by remember { mutableStateOf(WishSystem.rollWishes(selectedTrait, jarPhrases)) }
 
     val animX by animateFloatAsState(s.gridX.toFloat(), tween(360, easing = FastOutSlowInEasing), label = "simX")
