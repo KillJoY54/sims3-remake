@@ -58,6 +58,15 @@ class GameEngine {
         shopInventory[i] = item.copy(stock = item.stock + 1)
     }
 
+    fun eat() {
+        sim = sim.copy(
+            hunger = (sim.hunger + 35).coerceIn(0, 100),
+            funLevel = (sim.funLevel + 5).coerceIn(0, 100),
+            statusLog = "Дом: перекус на кухне"
+        )
+        tick(25)
+    }
+
     fun action() {
         when (currentTile().type) {
             TileType.HOME -> {

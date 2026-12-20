@@ -75,6 +75,7 @@ fun Sims3J2meRemake() {
                     filterQuality = FilterQuality.None
                 )
             }
+            Box(modifier = Modifier.fillMaxSize().background(Color(0x66061326)))
             Column(
                 modifier = Modifier
                     .width(260.dp)
@@ -92,7 +93,7 @@ fun Sims3J2meRemake() {
                         filterQuality = FilterQuality.None
                     )
                 }
-                J2meMenuButton("Продолжить игру") { inGame = true }
+                J2meMenuButton("Продолжить игру") { JarAssets.playSelectSound(ctx); inGame = true }
                 J2meMenuButton("Новая игра") { inGame = true }
                 J2meMenuButton("Настройки") { inGame = true }
             }
@@ -120,7 +121,7 @@ fun Sims3J2meRemake() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF1F4E29))
+            .background(Brush.verticalGradient(listOf(Color(0xFF163A5F), Color(0xFF1F4E29))))
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -351,7 +352,7 @@ fun Sims3J2meRemake() {
                         Text("✕", color = Color.White, modifier = Modifier.clickable { activeModal = null })
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        J2meMenuButton("Поесть") { pushAction("Еда"); activeModal = null }
+                        J2meMenuButton("Поесть") { JarAssets.playSelectSound(ctx); eng.eat(); actionQueue = (actionQueue + "Еда").takeLast(3); activeModal = null }
                     }
                     J2meMenuButton("Выспаться и душ") { pushAction("Дом"); activeModal = null }
                 }

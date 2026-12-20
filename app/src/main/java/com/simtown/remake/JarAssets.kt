@@ -3,11 +3,15 @@ package com.simtown.remake
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaPlayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.io.File
+import java.io.FileOutputStream
 
 object JarAssets {
     private val cache = mutableMapOf<String, Bitmap?>()
+    private var clickPlayer: MediaPlayer? = null
 
     private fun loadRaw(context: Context, name: String): Bitmap? {
         if (cache.containsKey(name)) return cache[name]
@@ -33,28 +37,59 @@ object JarAssets {
         return loadRaw(context, name)?.asImageBitmap()
     }
 
-    fun cropGrid(context: Context, name: String, cols: Int, rows: Int, col: Int, row: Int): ImageBitmap? {
-        val raw = loadRaw(context, name) ?: return null
-        val cellW = (raw.width / cols).coerceAtLeast(1)
-        val cellH = (raw.height / rows).coerceAtLeast(1)
-        val x = (col * cellW).coerceIn(0, (raw.width - cellW).coerceAtLeast(0))
-        val y = (row * cellH).coerceIn(0, (raw.height - cellH).coerceAtLeast(0))
-        return try {
-            Bitmap.createBitmap(raw, x, y, cellW, cellH).asImageBitmap()
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    // Отдельный кроп для портрета (берёт верхнюю часть листа, где голова/лицо)
     fun cropPortrait(context: Context, name: String): ImageBitmap? {
         val raw = loadRaw(context, name) ?: return null
         val w = (raw.width / 4).coerceAtLeast(1).coerceAtMost(raw.width)
         val h = (raw.height / 2).coerceAtLeast(1).coerceAtMost(raw.height)
         return try {
-            Bitmap.createBitmap(raw, 0, 0, w, h).asImageBitmap()
+            val cropped = Bitmap.createBitmap(raw, 0, 0, w, h)
+            trimTransparent(cropped).asImageBitmap()
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun trimTransparent(bmp: Bitmap): Bitmap {
+        val w = bmp.width
+        val h = bmp.height
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val a = (bmp.getPixel(x, y) ushr 24) and 0xFF
+                if (a > 24) {
+                    if (x < minX) minX = x
+                    if (y < minY) minY = y
+                    if (x > maxX) maxX = x
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX <= minX || maxY <= minY) return bmp
+        return Bitmap.createBitmap(bmp, minX, minY, maxX - minX + 1, maxY - minY + 1)
+    }
+
+    fun playSelectSound(context: Context) {
+        val candidates = listOf("jar/ui_select.amr", "ui_select.amr")
+        for (assetPath in candidates) {
+            try {
+                val outFile = File(context.cacheDir, "ui_select.amr")
+                if (!outFile.exists()) {
+                    context.assets.open(assetPath).use { input ->
+                        FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                    }
+                }
+                clickPlayer?.release()
+                clickPlayer = MediaPlayer().apply {
+                    setDataSource(outFile.absolutePath)
+                    prepare()
+                    start()
+                }
+                return
+            } catch (_: Exception) {
+            }
         }
     }
 }
